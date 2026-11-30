@@ -360,6 +360,13 @@
       return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Prompt';
     }
 
+    // A report holds only each prompt's short code; the question itself comes from the prompts list. If that cannot be
+    // read, the tidied-up code is shown instead.
+    async function promptQuestions() {
+      const { data } = await sb.from('prompts').select('id, text');
+      return new Map((data || []).map((row) => [row.id, row.text]));
+    }
+
     function section(title, ...kids) {
       return h('div', { class: 'section' }, h('h2', {}, title), ...kids);
     }
@@ -370,6 +377,7 @@
       const { data: d, error } = await sb.rpc('get_report_detail', { p_report_id: r.report_id });
       if (error || !d) { toast('Could not open that report.'); showDashboard(); return; }
       const urls = await signedUrls(d.reported.photos);
+      const questions = d.reported.prompts.length ? await promptQuestions() : new Map();
 
       const back = h('button', { class: 'back', onclick: () => showDashboard() }, '← All reports');
       const resolved = d.report.resolved_at;
@@ -424,7 +432,7 @@
           photos,
           d.reported.bio ? section('Bio', h('p', { class: 'text' }, d.reported.bio)) : null,
           d.reported.prompts.length ? section('Prompt answers', d.reported.prompts.map((p) =>
-            h('div', { class: 'prompt' }, h('small', {}, prettyPrompt(p.prompt)), h('p', { class: 'text' }, p.answer)))) : null,
+            h('div', { class: 'prompt' }, h('small', {}, questions.get(p.prompt) || prettyPrompt(p.prompt)), h('p', { class: 'text' }, p.answer)))) : null,
           section('Other reports against ' + d.reported.first_name, others),
           section('About the person reporting', h('p', { class: 'sub' }, reporterNote)),
           section('Conversation', h('p', { class: 'sub' }, chatNote), chat),
