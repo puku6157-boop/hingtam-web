@@ -112,6 +112,25 @@
     .bubble.me { align-self: flex-start; background: var(--surface-2); }
     .bubble.them { align-self: flex-end; background: #3a1f5e; }
     .actions.wide { margin-top: 28px; justify-content: flex-end; flex-wrap: wrap; }
+    .urgent { border: 2px solid var(--danger); margin-bottom: 22px; }
+    .urgent.calm { border: 1px solid var(--border); padding: 16px 24px; }
+    .urgent-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .urgent-head h1 { margin: 0; }
+    .case { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 16px; }
+    .case strong { font-size: 16px; }
+    .due { display: inline-block; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); margin-left: 8px; font-size: 13px; }
+    .due.soon { background: #5a3a08; color: #ffd48a; }
+    .due.late { background: var(--danger); color: #fff; }
+    .steps { list-style: none; padding: 0; margin: 12px 0; }
+    .steps li { padding: 3px 0; color: var(--muted); }
+    .steps li.done { color: var(--ok); }
+    .case .actions { flex-wrap: wrap; }
+    details.closed { margin-top: 16px; color: var(--muted); }
+    textarea {
+      width: 100%; min-height: 80px; padding: 11px 12px; border-radius: 10px; font: inherit;
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    }
+    #closebox, #addbox { width: min(440px, 92vw); }
     @media (max-width: 560px) {
       .row { flex-wrap: wrap; }
       .actions { width: 100%; }
@@ -150,6 +169,48 @@
     </div>
   </dialog>
 
+  <dialog id="closebox">
+    <h1>Close this case</h1>
+    <p class="sub">What happened with the authorities?</p>
+    <label for="close-outcome">Outcome</label>
+    <select id="close-outcome">
+      <option value="reported_to_authority">I reported it to the authorities</option>
+      <option value="no_report_needed">No report to the authorities was needed</option>
+    </select>
+    <div id="close-reported">
+      <label for="close-authority">Reported to</label>
+      <select id="close-authority">
+        <option>NCMEC CyberTipline</option>
+        <option>Royal Bhutan Police</option>
+        <option>Australian Centre to Counter Child Exploitation</option>
+        <option>Another police or authority (name it in the note)</option>
+      </select>
+      <label for="close-reference">Their reference number</label>
+      <input id="close-reference" autocomplete="off" />
+    </div>
+    <label for="close-note" id="close-note-label">Note (optional)</label>
+    <textarea id="close-note" maxlength="1000" placeholder="No names, and never any image"></textarea>
+    <div class="error" id="close-error"></div>
+    <div class="btns">
+      <button id="close-cancel">Cancel</button>
+      <button id="close-ok" class="primary">Close case</button>
+    </div>
+  </dialog>
+
+  <dialog id="addbox">
+    <h1>Add an urgent case</h1>
+    <p class="sub">For a child safety matter that arrived by email or another way. The 24 hours count from when it arrived.</p>
+    <label for="add-when">When it arrived</label>
+    <input id="add-when" type="datetime-local" />
+    <label for="add-note">Short note</label>
+    <textarea id="add-note" maxlength="1000" placeholder="For example: email to support@ about a member who may be under 18. No names, and never any image."></textarea>
+    <div class="error" id="add-error"></div>
+    <div class="btns">
+      <button id="add-cancel">Cancel</button>
+      <button id="add-ok" class="primary">Add case</button>
+    </div>
+  </dialog>
+
   <script src="supabase.min.js"></script>
   <script>
     // The publishable (anon) key is public by design -- it only identifies the
@@ -167,6 +228,7 @@
       inappropriate_content: 'Inappropriate content or messages',
       fake_profile: 'Fake or stolen photos',
       harassment: 'Harassing or abusive behavior',
+      child_safety: 'Under 18 or child safety',
       other: 'Something else',
     };
 
@@ -327,12 +389,139 @@
         class: tab === id ? 'active' : '',
         onclick: () => { tab = id; showDashboard(); },
       }, label);
-      render(h('div', { class: 'tabs' }, tabBtn('reports', 'Reports'), tabBtn('banned', 'Banned users')), list);
+      const urgent = h('div', {});
+      render(urgent, h('div', { class: 'tabs' }, tabBtn('reports', 'Reports'), tabBtn('banned', 'Banned users')), list);
+      showUrgent(urgent);
       try {
         list.replaceChildren(...(tab === 'reports' ? await reportRows() : await bannedRows()));
       } catch (e) {
         list.replaceChildren(h('div', { class: 'empty' }, 'Could not load. You may need to sign in again.'));
       }
+    }
+
+    // ---- Urgent: child safety, 24 hours ------------------------------------
+    const OUTCOMES = { reported_to_authority: 'Reported', no_report_needed: 'No report needed' };
+
+    function timeLeft(due) {
+      const ms = new Date(due).getTime() - Date.now();
+      const mins = Math.floor(Math.abs(ms) / 60000);
+      const text = Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min';
+      return ms < 0
+        ? h('span', { class: 'due late' }, 'OVERDUE by ' + text)
+        : h('span', { class: 'due' + (ms < 6 * 3600000 ? ' soon' : '') }, text + ' left');
+    }
+
+    function step(done, text) { return h('li', { class: done ? 'done' : '' }, (done ? '✓ ' : '○ ') + text); }
+
+    function caseTitle(c) {
+      if (c.source === 'email') return 'Added by you';
+      if (!c.report_id) return 'Report erased (the account may have been deleted)';
+      return c.reported_name || 'Reported member';
+    }
+
+    function openCase(c, host) {
+      const hasReport = !!c.report_id;
+      const decided = hasReport ? !!c.report_action : !!c.evidence_checked_at;
+      const account = !hasReport
+        ? (c.source === 'email' ? 'Act on the account if there is one' : 'Nothing left to ban or dismiss')
+        : c.report_action ? 'Account decided: ' + c.report_action : 'Ban the account or dismiss the report';
+      return h('div', { class: 'case' },
+        h('strong', {}, caseTitle(c)), timeLeft(c.due_at),
+        h('div', { class: 'info' }, h('span', {}, 'Arrived ' + new Date(c.received_at).toLocaleString() +
+          (c.reporter_name ? ' · reported by ' + c.reporter_name : '') +
+          (!hasReport && c.reported_user_id ? ' · member id ' + c.reported_user_id : ''))),
+        c.note ? h('p', { class: 'text' }, c.note) : null,
+        h('ul', { class: 'steps' },
+          step(!!c.evidence_checked_at, 'Check the evidence'),
+          step(decided, account),
+          step(false, 'Report confirmed abuse material to the authorities, then close the case')),
+        h('div', { class: 'actions' },
+          hasReport ? h('button', { class: 'primary', onclick: () => showReport({ report_id: c.report_id, reported_name: c.reported_name, reason: c.report_reason }) }, 'Open report') : null,
+          c.evidence_checked_at ? null : h('button', { onclick: async () => {
+            const { error } = await sb.rpc('admin_urgent_evidence_checked', { p_case_id: c.case_id });
+            if (error) toast('Could not tick it. Try again.');
+            showUrgent(host);
+          } }, 'I have checked the evidence'),
+          h('button', { disabled: !c.evidence_checked_at || (hasReport && !c.report_action),
+            onclick: async () => { if (await closeDialog(c.case_id)) { toast('Case closed.'); showUrgent(host); } } }, 'Close case')));
+    }
+
+    async function showUrgent(host) {
+      const { data, error } = await sb.rpc('get_urgent_cases');
+      if (error) {
+        host.replaceChildren(h('div', { class: 'card urgent' }, h('strong', {}, 'The urgent list could not be loaded. Reload the page.')));
+        return;
+      }
+      const open = data.filter((c) => !c.closed_at);
+      const closed = data.filter((c) => c.closed_at);
+      const add = h('button', { onclick: async () => { if (await addDialog()) { toast('Urgent case added.'); showUrgent(host); } } }, 'Add urgent case');
+      host.replaceChildren(h('div', { class: 'card urgent' + (open.length ? '' : ' calm') },
+        h('div', { class: 'urgent-head' },
+          h('h1', {}, open.length ? 'Urgent: ' + open.length + (open.length === 1 ? ' case' : ' cases') + ' to deal with within 24 hours' : 'No urgent cases'),
+          add),
+        open.map((c) => openCase(c, host)),
+        closed.length ? h('details', { class: 'closed' }, h('summary', {}, 'Closed cases (' + closed.length + ')'),
+          h('div', { class: 'list' }, closed.map((c) => h('div', { class: 'line' },
+            new Date(c.closed_at).toLocaleString() + ' · ' + (OUTCOMES[c.outcome] || c.outcome) +
+            (c.authority ? ' to ' + c.authority + ', ref ' + c.authority_reference : '') +
+            (c.close_note ? ' · ' + c.close_note : ''))))) : null));
+    }
+
+    // Both dialogs stay open and show the reason if the database refuses.
+    function formDialog(id, prefix, submit) {
+      return new Promise((resolve) => {
+        const dlg = document.getElementById(id);
+        const ok = document.getElementById(prefix + '-ok');
+        const cancel = document.getElementById(prefix + '-cancel');
+        const err = document.getElementById(prefix + '-error');
+        err.textContent = '';
+        ok.disabled = false;
+        const done = (v) => { dlg.close(); ok.onclick = cancel.onclick = null; resolve(v); };
+        ok.onclick = async () => {
+          ok.disabled = true; err.textContent = '';
+          const { error } = await submit();
+          ok.disabled = false;
+          if (error) err.textContent = error.message; else done(true);
+        };
+        cancel.onclick = () => done(false);
+        dlg.oncancel = () => done(false);
+        dlg.showModal();
+      });
+    }
+
+    function closeDialog(caseId) {
+      const outcome = document.getElementById('close-outcome');
+      const sync = () => {
+        const reported = outcome.value === 'reported_to_authority';
+        document.getElementById('close-reported').hidden = !reported;
+        document.getElementById('close-note-label').textContent = reported ? 'Note (optional)' : 'Why was no report needed?';
+      };
+      outcome.value = 'reported_to_authority';
+      document.getElementById('close-reference').value = '';
+      document.getElementById('close-note').value = '';
+      outcome.onchange = sync; sync();
+      return formDialog('closebox', 'close', () => {
+        const reported = outcome.value === 'reported_to_authority';
+        return sb.rpc('admin_close_urgent_case', {
+          p_case_id: caseId,
+          p_outcome: outcome.value,
+          p_authority: reported ? document.getElementById('close-authority').value : null,
+          p_reference: reported ? document.getElementById('close-reference').value : null,
+          p_note: document.getElementById('close-note').value,
+        });
+      });
+    }
+
+    function addDialog() {
+      const when = document.getElementById('add-when');
+      const note = document.getElementById('add-note');
+      const now = new Date();
+      when.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      note.value = '';
+      return formDialog('addbox', 'add', () => sb.rpc('admin_add_urgent_case', {
+        p_note: note.value,
+        p_received_at: when.value ? new Date(when.value).toISOString() : null,
+      }));
     }
 
     async function reportRows() {
@@ -419,6 +608,11 @@
       const actions = resolved
         ? h('p', { class: 'sub' }, 'Already resolved: ' + d.report.action_taken + ' on ' + new Date(resolved).toLocaleDateString())
         : h('div', { class: 'actions wide' },
+            d.report.reason === 'child_safety' ? null : h('button', { onclick: async () => {
+              const { error } = await sb.rpc('admin_mark_urgent', { p_report_id: r.report_id });
+              toast(error ? 'Could not mark it. Try again.' : 'On the urgent list.');
+              if (!error) showDashboard();
+            } }, 'Child safety: make urgent'),
             h('button', { onclick: async () => { const ok = await dismiss(r); if (ok) showDashboard(); } }, 'Dismiss report'),
             h('button', { class: 'danger', onclick: async () => { const ok = await ban(r); if (ok) showDashboard(); } }, 'Ban ' + d.reported.first_name));
 
@@ -489,12 +683,13 @@
       ['inappropriate_content', 'Inappropriate content or messages'],
       ['fake_profile', 'Fake profile or photos that are not theirs'],
       ['underage', 'Content involving someone under 18'],
+      ['is_underage', 'They appear to be under 18'],
       ['other', 'Breaking our rules (general)'],
     ];
     // Starts on the reason the person reporting chose, as a convenience; the admin can change it.
     const REPORT_TO_BAN_REASON = {
       spam: 'spam_scam', inappropriate_content: 'inappropriate_content', fake_profile: 'fake_profile',
-      harassment: 'harassment', other: 'other',
+      harassment: 'harassment', child_safety: 'underage', other: 'other',
     };
 
     function banDialog(name, reportReason) {
@@ -505,7 +700,8 @@
         document.getElementById('ban-title').textContent = 'Ban ' + name + '?';
         select.replaceChildren(...BAN_REASONS.map(([k, label]) => h('option', { value: k }, label)));
         select.value = REPORT_TO_BAN_REASON[reportReason] || 'other';
-        skip.checked = false;
+        // Telling someone reported over a child's safety could tip them off, so no email unless the admin unticks this.
+        skip.checked = reportReason === 'child_safety';
         const ok = document.getElementById('ban-ok');
         const cancel = document.getElementById('ban-cancel');
         const done = (v) => { dlg.close(); ok.onclick = cancel.onclick = null; resolve(v); };
