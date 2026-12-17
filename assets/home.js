@@ -1,4 +1,4 @@
-// Home page: swipe demo, match scene, feature tour, privacy playground.
+// Home page: swipe demo, match moment, feature tour, Daily Spark, privacy playground.
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var data = JSON.parse($('home-data').textContent);
@@ -57,11 +57,16 @@
     deckLayer.style.top = (br.top + br.height / 2 - sr.top) + 'px';
     petalBurst(deckLayer, sr.width / 390, { petals: 16, sparks: 10, spread: 150, lift: 110, fall: 90 });
   }
+  var PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+  // Each porcelain button plays its own moment: the cross shakes its head, the tick writes itself, the blossom blooms.
+  function cheer(id) { var b = $(id); b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
   function mk(p) {
     var el = document.createElement('div');
     el.className = 'card-p';
     el.style.backgroundImage = 'url(' + p.image + ')';
-    el.innerHTML = '<div class="stamp like">LIKE</div><div class="stamp pass">PASS</div><div class="stamp super">SUPER LIKE</div><div class="info"><div class="nm">' + p.name + '<span>, ' + p.age + '</span></div><div class="meta">' + p.distance + '</div><div class="chips">' + p.chips.map(function (x) { return '<span class="chip">' + x + '</span>'; }).join('') + '</div></div>';
+    el.innerHTML = '<div class="stamp like">LIKE</div><div class="stamp pass">NOPE</div><div class="stamp super">SUPER LIKE</div><div class="info"><div class="nm">' + p.name + '<span>, ' + p.age + '</span></div><div class="meta">' + PIN + ' <span>' + p.distance + '</span><b class="now">Active now</b></div></div>';
+    var flower = document.querySelector('#starBtn .blossom');
+    if (flower) el.querySelector('.stamp.super').prepend(flower.cloneNode(true));
     return el;
   }
   function render() {
@@ -97,7 +102,7 @@
     });
     function end() {
       if (!drag) return; drag = false; el.classList.remove('dragging');
-      if (Math.abs(dx) > 90) fling(el, dx > 0 ? 1 : -1);
+      if (Math.abs(dx) > 90) { cheer(dx > 0 ? 'likeBtn' : 'passBtn'); fling(el, dx > 0 ? 1 : -1); }
       else { el.style.transition = 'transform .3s'; el.style.transform = ''; like.style.opacity = 0; pass.style.opacity = 0; }
       dx = 0;
     }
@@ -111,6 +116,7 @@
       var stamp = el.querySelector(dir === 0 ? '.stamp.super' : dir > 0 ? '.stamp.like' : '.stamp.pass');
       stamp.style.transition = 'opacity .3s'; // fades in, so it can be read before the card leaves
       stamp.style.opacity = 1;
+      cheer(id);
       if (dir === 0) deckBurst();
       setTimeout(function () { tapping = false; fling(el, dir, BTN_FLING_MS); }, BTN_WAIT_MS);
     });
@@ -138,7 +144,7 @@
   function paint() {
     $('pvAge').textContent = state.age ? ', 29' : '';
     pv.classList.toggle('active', state.active);
-    pv.classList.toggle('hidden', state.hide);
+    pv.classList.toggle('is-hidden', state.hide); // not "hidden": that class hides the whole element
   }
   [].slice.call(document.querySelectorAll('.sw')).forEach(function (b) {
     b.addEventListener('click', function () {
@@ -149,101 +155,188 @@
   var km = $('km'); km.addEventListener('input', function () { $('kmv').textContent = km.value; });
   paint();
 
-  /* ---------- match scene ----------
-     The app's match moment, played in time order: two photos fly in and meet, a flash and a ring
-     go off, a heart pops in and petals burst out, then the words and buttons rise into place.
-     The numbers (timings, springs, how far things fly) are the app's own, scaled to this phone. */
+  /* ---------- the match moment, "light draws the petal" ----------
+     The app's own (mobile/src/components/MatchPetal.tsx), on the same 390 x 844 phone: two ribbons of light fly in and
+     write the two halves of the petal, the two photos fill them from the bottom, the halves close and the petal beats. */
   var scene = $('mscene');
   if (scene) {
+    var NS = 'http://www.w3.org/2000/svg';
     var at = function (sel) { return scene.querySelector(sel); };
-    var cardL = at('.m-l'), cardR = at('.m-r'), heart = at('.m-heart'), flash = at('.m-flash'), ring = at('.m-ring'),
-        petalsBox = at('.m-petals'), bg = at('.m-bg');
-    var reveals = [at('.m-r1'), at('.m-r2'), at('.m-r3'), at('.m-r4'), at('.m-r5'), at('.m-r6')];
-    var START = 120, APPROACH = 560, HIT = START + APPROACH + 10, TEXT = HIT + 260;
-    var REVEAL_AT = [0, 170, 340, 430, 520, 680];
-    var raf = 0, t0 = 0, burst = null;
+    var all = function (sel) { return [].slice.call(scene.querySelectorAll(sel)); };
+    var HIT = 1.85, END = 4;
+    var UNIT = 321 / 724, LEFT = 34.5, TOP = 57, HEIGHT = 321 * 824 / 724;
+    var COS = Math.cos(7 * Math.PI / 180), SIN = Math.sin(7 * Math.PI / 180);
+    var CENTRE = { x: 195, y: TOP + HEIGHT * 0.43 };
 
     var clamp = function (v) { return Math.max(0, Math.min(1, v)); };
+    var span = function (t, a, b) { return clamp((t - a) / (b - a)); };
     var lerp = function (a, b, p) { return a + (b - a) * p; };
-    var easeOut = function (u) { return 1 - (1 - u) * (1 - u); };
-    function bezier(x1, y1, x2, y2) { // CSS-style cubic-bezier easing
-      function pt(t, a, b) { return 3 * a * (1 - t) * (1 - t) * t + 3 * b * (1 - t) * t * t + t * t * t; }
-      return function (x) {
-        var lo = 0, hi = 1, t = x;
-        for (var i = 0; i < 24; i++) { t = (lo + hi) / 2; if (pt(t, x1, x2) < x) lo = t; else hi = t; }
-        return pt(t, y1, y2);
-      };
-    }
-    var ACCEL = bezier(0.5, 0, 0.85, 0.5);
-    function spring(sec, damping, stiffness, mass) { // 0 -> 1, starting from rest, overshoots then settles
-      var w0 = Math.sqrt(stiffness / mass), z = damping / (2 * Math.sqrt(stiffness * mass));
-      if (sec <= 0) return 0;
-      if (z < 1) { var wd = w0 * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w0 * sec) * (Math.cos(wd * sec) + (z * w0 / wd) * Math.sin(wd * sec)); }
-      return 1 - Math.exp(-w0 * sec) * (1 + w0 * sec);
-    }
-
-    function pose(el, from, impact, final, delay, t) {
-      var u = t - delay, x, y, r, sc;
-      if (u < 0) { el.style.opacity = 0; return; }
-      if (u < APPROACH) {
-        var p = ACCEL(u / APPROACH);
-        x = lerp(from.x, impact.x, p); y = lerp(from.y, impact.y, p); r = lerp(from.r, impact.r, p); sc = lerp(0.92, 1.05, p);
-      } else {
-        var q = spring((u - APPROACH) / 1000, 9, 150, 0.9);
-        x = lerp(impact.x, final.x, q); y = lerp(impact.y, final.y, q); r = lerp(impact.r, final.r, q); sc = lerp(1.05, 1, q);
+    var easeOut = function (p) { return 1 - Math.pow(1 - p, 3); };
+    var inOut = function (p) { return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
+    var bump = function (p) { return Math.sin(Math.PI * p); };
+    var along = function (c, t) {
+      var u = 1 - t;
+      return { x: u * u * u * c[0].x + 3 * u * u * t * c[1].x + 3 * u * t * t * c[2].x + t * t * t * c[3].x,
+               y: u * u * u * c[0].y + 3 * u * u * t * c[1].y + 3 * u * t * t * c[2].y + t * t * t * c[3].y };
+    };
+    // The outline of one half as evenly spaced points, read from the drawing on the page.
+    var outline = function (d) {
+      var n = (d.match(/-?\d+(\.\d+)?/g) || []).map(Number), fine = [{ x: n[0], y: n[1] }], i, s;
+      for (i = 2; i + 5 < n.length; i += 6) {
+        var c = [fine[fine.length - 1], { x: n[i], y: n[i + 1] }, { x: n[i + 2], y: n[i + 3] }, { x: n[i + 4], y: n[i + 5] }];
+        for (s = 1; s <= 40; s++) fine.push(along(c, s / 40));
       }
-      el.style.opacity = clamp(u / 60);
-      el.style.transform = 'translate(' + x + 'px,' + y + 'px) rotate(' + r + 'deg) scale(' + sc + ')';
-    }
+      var len = [0];
+      for (i = 1; i < fine.length; i++) len.push(len[i - 1] + Math.hypot(fine[i].x - fine[i - 1].x, fine[i].y - fine[i - 1].y));
+      var total = len[len.length - 1], j = 1, out = [];
+      for (i = 0; i <= 100; i++) {
+        var want = total * i / 100;
+        while (j < fine.length - 1 && len[j] < want) j++;
+        var t = clamp((want - len[j - 1]) / (len[j] - len[j - 1] || 1));
+        out.push({ x: lerp(fine[j - 1].x, fine[j].x, t), y: lerp(fine[j - 1].y, fine[j].y, t) });
+      }
+      return out;
+    };
+    var trail = function (pts, from, to) {
+      if (to - from < 0.3) return 'M0 0';
+      var point = function (p) {
+        var i = Math.min(pts.length - 2, Math.floor(p)), t = p - i;
+        return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * t, y: pts[i].y + (pts[i + 1].y - pts[i].y) * t };
+      };
+      var r = function (v) { return Math.round(v * 10) / 10; }, a = point(from), d = 'M' + r(a.x) + ' ' + r(a.y), i;
+      for (i = Math.floor(from) + 1; i < to; i++) d += ' L' + r(pts[i].x) + ' ' + r(pts[i].y);
+      var z = point(to);
+      return d + ' L' + r(z.x) + ' ' + r(z.y);
+    };
 
-    function frame(t) {
-      var W = scene.clientWidth, cw = cardL.offsetWidth, off = W * 0.62;
-      pose(cardL, { x: -off, y: 46, r: -26 }, { x: -cw * 0.2, y: 0, r: -3 }, { x: -cw * 0.4, y: 10, r: -9 }, START, t);
-      pose(cardR, { x: off, y: -46, r: 26 }, { x: cw * 0.2, y: 0, r: 3 }, { x: cw * 0.4, y: -8, r: 8 }, START + 20, t);
-      bg.style.opacity = clamp(t / 380);
-      if (t >= HIT && !burst) burst = petalBurst(petalsBox, W / 390, { petals: 30, sparks: 18, spread: 210, lift: 50, fall: 120 });
-      var f = easeOut(clamp((t - HIT) / 650)), g = easeOut(clamp((t - HIT) / 800));
-      flash.style.opacity = t < HIT ? 0 : 0.95 * (1 - f);
-      flash.style.transform = 'scale(' + (0.25 + 1.25 * f) + ')';
-      ring.style.opacity = t < HIT ? 0 : 0.85 * (1 - g);
-      ring.style.transform = 'scale(' + (0.3 + 1.9 * g) + ')';
-      heart.style.opacity = t < HIT + 120 ? 0 : 1;
-      heart.style.transform = 'scale(' + spring((t - (HIT + 120)) / 1000, 7, 160, 1) + ')';
-      reveals.forEach(function (el, i) {
-        var v = clamp((t - TEXT - REVEAL_AT[i]) / 500), e = 1 - Math.pow(1 - v, 3);
-        el.style.opacity = e; el.style.transform = 'translateY(' + (1 - e) * 14 + 'px)';
+    // Where each ribbon goes: in from a bottom corner, then once round its own half.
+    var ways = ['left', 'right'].map(function (side) {
+      var dx = side === 'left' ? -34 : 34;
+      var d = at('.m-half[data-side="' + side + '"] .m-edge path').getAttribute('d');
+      var round = outline(d).map(function (p) {
+        var qx = p.x + dx - 515, qy = p.y - 520;
+        return { x: LEFT + (qx * COS - qy * SIN + 512 - 150) * UNIT, y: TOP + (qx * SIN + qy * COS + 512 - 100) * UNIT };
       });
-    }
+      if (side === 'right') round.reverse();
+      var x = function (v) { return side === 'left' ? v : 390 - v; };
+      var way = [{ x: x(-40), y: CENTRE.y + 346 }, { x: x(40), y: CENTRE.y + 166 }, { x: x(120), y: CENTRE.y + 286 }, round[0]];
+      var lead = [], i;
+      for (i = 0; i < 60; i++) lead.push(along(way, i / 60));
+      return lead.concat(round);
+    });
 
-    function finish() { // hand back to the stylesheet's resting layout, so a resized window stays correct
-      [cardL, cardR, heart, flash, ring, bg].concat(reveals).forEach(function (el) { el.removeAttribute('style'); });
-      petalsBox.innerHTML = ''; burst = null;
-      scene.classList.remove('m-armed');
-    }
-    function loop(now) {
-      var t = now - t0;
-      frame(t);
-      if (t < TEXT + 680 + 520 + 2200) raf = requestAnimationFrame(loop); else { raf = 0; finish(); }
-    }
-    function play() {
-      cancelAnimationFrame(raf); petalsBox.innerHTML = ''; burst = null;
-      if (reduce) { finish(); return; } // reduced motion: show the finished scene, no movement
-      scene.classList.add('m-armed');
+    var ribbonBox = at('.m-ribbons'), glintBox = at('.m-glints');
+    var stroke = function (colour, width) {
+      var p = document.createElementNS(NS, 'path');
+      p.setAttribute('fill', 'none'); p.setAttribute('stroke', colour); p.setAttribute('stroke-width', width);
+      p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); p.setAttribute('d', 'M0 0');
+      ribbonBox.appendChild(p);
+      return p;
+    };
+    var FLY = [[0, 20, 0.12], [0, 1.6, 0.55], [0.42, 3, 0.65], [0.68, 4.6, 0.8], [0.86, 6, 0.95]];
+    var strokes = [];
+    ['#96FAF4', '#E9E0FF'].forEach(function (colour, i) {
+      var pts = ways[i];
+      [[9, 0.25], [2.6, 1]].forEach(function (w) { strokes.push({ el: stroke(colour, w[0]), pts: pts, written: true, o: w[1] }); });
+      FLY.forEach(function (f) { strokes.push({ el: stroke(colour, f[1]), pts: pts, from: f[0], o: f[2] }); });
+    });
+    var glints = [[-115, -94, 0], [123, -106, 0.12], [139, 86, 0.3], [-133, 94, 0.45], [1, -152, 0.2]].map(function (g) {
+      var p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', 'M0 -12 L2.6 -2.6 L12 0 L2.6 2.6 L0 12 L-2.6 2.6 L-12 0 L-2.6 -2.6 Z'); p.setAttribute('fill', '#FFF1D2'); p.setAttribute('opacity', '0');
+      glintBox.appendChild(p);
+      return { el: p, x: CENTRE.x + g[0], y: CENTRE.y + g[1], start: HIT + g[2] };
+    });
+
+    var halves = all('.m-half'), rise = at('#mRiseBox'), beat = at('.m-beat'), glow = at('.m-glow'), rings = [at('.m-ring.r1'), at('.m-ring.r2')];
+    var bg = at('.m-bg');
+    var words = [all('.m-r0'), [at('.m-r1')], [at('.m-r2')], [at('.m-r3')], [at('.m-r4')], [at('.m-r5')], [at('.m-r6')]];
+    var WORD_AT = [0, 0, 0.17, 0.34, 0.44, 0.54, 0.68];
+    var set = function (el, name, v) { el.setAttribute(name, v); };
+
+    var frame = function (t) {
+      bg.style.opacity = span(t, 0, 0.38);
+      // the halves stand apart while the light writes them, then close
+      var extra = (34 - 16) * (1 - easeOut(span(t, HIT - 0.12, HIT + 0.16)));
+      var fill = inOut(span(t, 1.05, HIT));
+      var down = Math.max(0, lerp(900, 90, fill) - 100) * UNIT;
+      set(rise, 'y', (TOP + down).toFixed(1));
+      halves.forEach(function (h) {
+        var dir = h.getAttribute('data-side') === 'left' ? -1 : 1;
+        set(h, 'transform', 'translate(' + (dir * extra * COS * UNIT).toFixed(2) + ' ' + (dir * extra * SIN * UNIT).toFixed(2) + ')');
+        set(h.querySelector('.m-fill'), 'opacity', clamp(fill * 3.5));
+        var edge = span(t, HIT - 0.2, HIT);
+        set(h.querySelector('.m-edge'), 'opacity', edge); set(h.querySelector('.m-shade'), 'opacity', edge);
+        set(h.querySelector('.m-shade'), 'fill', 'rgba(12,0,50,.3)');
+      });
+      var scale = 1 + 0.07 * bump(span(t, HIT + 0.1, HIT + 0.5)) + 0.035 * bump(span(t, HIT + 0.52, HIT + 0.86));
+      set(beat, 'transform', 'translate(195 ' + CENTRE.y + ') scale(' + scale.toFixed(4) + ') translate(-195 ' + -CENTRE.y + ')');
+      var lit = span(t, HIT, HIT + 0.1) * (1 - span(t, HIT + 0.1, HIT + 1.2));
+      set(glow, 'opacity', (0.15 * span(t, 0.9, HIT) + 0.6 * lit).toFixed(3));
+      [[HIT, HIT + 1, 90, 270], [HIT + 0.45, HIT + 1.5, 90, 300]].forEach(function (w, i) {
+        var p = span(t, w[0], w[1]);
+        set(rings[i], 'opacity', p <= 0 || p >= 1 ? 0 : (0.95 * (1 - p)).toFixed(3));
+        set(rings[i], 'r', lerp(w[2], w[3], easeOut(p)).toFixed(1));
+      });
+      strokes.forEach(function (s) {
+        var n = s.pts.length - 1, head = inOut(span(t, 0.15, 1.5)) * n;
+        if (s.written) {
+          set(s.el, 'd', trail(s.pts, 60, head));
+          set(s.el, 'stroke-opacity', s.o * (1 - span(t, HIT - 0.2, HIT)));
+        } else {
+          var tail = Math.min(head, inOut(span(t, 0.7, 1.9)) * n);
+          set(s.el, 'd', trail(s.pts, lerp(tail, head, s.from), head));
+          set(s.el, 'stroke-opacity', s.o * (1 - span(t, 1.6, 1.95)));
+        }
+      });
+      ribbonBox.style.display = t >= 2 ? 'none' : '';
+      glints.forEach(function (g) {
+        var p = span(t, g.start, g.start + 0.6), b = p <= 0 || p >= 1 ? 0 : bump(p);
+        set(g.el, 'opacity', b.toFixed(3));
+        set(g.el, 'transform', 'translate(' + g.x + ' ' + g.y + ') scale(' + (0.4 + 0.6 * b).toFixed(3) + ')');
+      });
+      words.forEach(function (list, i) {
+        var v = span(t, HIT + 0.26 + WORD_AT[i], HIT + 0.76 + WORD_AT[i]), e = easeOut(v);
+        list.forEach(function (el) { el.style.opacity = e; el.style.transform = 'translateY(' + (1 - e) * 12 + 'px)'; });
+      });
+    };
+    set(at('.m-half .m-shade'), 'fill', 'rgba(12,0,50,.3)');
+    all('.m-shade').forEach(function (el) { set(el, 'fill', 'rgba(12,0,50,.3)'); });
+
+    var raf = 0, t0 = 0, seen = false;
+    var loop = function (now) {
+      var t = (now - t0) / 1000;
+      frame(Math.min(t, END));
+      raf = t < END ? requestAnimationFrame(loop) : 0;
+    };
+    var play = function () {
+      cancelAnimationFrame(raf);
+      if (reduce) { frame(END); return; } // reduced motion: the finished scene, no movement
       frame(0);
       t0 = performance.now();
       raf = requestAnimationFrame(loop);
-    }
-    // Play the first time the phone is mostly on screen; "Watch it again" plays it any time.
-    var seen = false;
-    if (!reduce) {
-      scene.classList.add('m-armed');
-      if (!('IntersectionObserver' in window)) { seen = true; play(); }
-      else {
-        new IntersectionObserver(function (entries, obs) {
-          if (entries[0].isIntersecting && !seen) { seen = true; obs.disconnect(); play(); }
-        }, { threshold: 0.6 }).observe(scene);
-      }
+    };
+    frame(reduce || !('IntersectionObserver' in window) ? END : 0);
+    // Plays the first time the phone is mostly on screen; "Watch it again" plays it any time.
+    if (!reduce && 'IntersectionObserver' in window) {
+      new IntersectionObserver(function (entries, obs) {
+        if (entries[0].isIntersecting && !seen) { seen = true; obs.disconnect(); play(); }
+      }, { threshold: 0.6 }).observe(scene);
     }
     $('matchReplay').addEventListener('click', function () { seen = true; play(); });
+  }
+
+  /* ---------- Daily Spark: choose a side, then see who picked the same ---------- */
+  var spark = $('spark');
+  if (spark) {
+    var sides = [].slice.call(spark.querySelectorAll('.sk')), stage = spark.querySelector('.sparks');
+    var ask = spark.querySelector('.sres .ask'), got = spark.querySelector('.sres .got');
+    sides.forEach(function (b) {
+      b.addEventListener('click', function () {
+        sides.forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+        stage.classList.add('chosen');
+        $('spicked').textContent = b.getAttribute('data-picked');
+        ask.hidden = true; got.hidden = false;
+      });
+    });
   }
 })();

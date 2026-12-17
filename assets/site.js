@@ -42,4 +42,25 @@
       if (e.key === 'Escape' && nav.classList.contains('open')) { setMenu(false); menuBtn.focus(); }
     });
   }
+  // The header is clear over the violet sky and turns to glass once the page moves.
+  var header = document.querySelector('header.site');
+  var dark = [].slice.call(document.querySelectorAll('.hero, .night, .pagehead, .about, .notfound, footer.site'));
+  function onScroll() {
+    if (!header) return;
+    header.classList.toggle('scrolled', window.scrollY > 18);
+    // over a dark part of the page the glass stays dark, so the bar never turns milky
+    var line = header.offsetHeight / 2;
+    header.classList.toggle('over-dark', dark.some(function (el) { var r = el.getBoundingClientRect(); return r.top <= line && r.bottom > line; }));
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  // Sections ease in as they come into view.
+  var reveals = [].slice.call(document.querySelectorAll('.reveal'));
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
+    }, { rootMargin: '0px 0px -8% 0px' });
+    reveals.forEach(function (el) { io.observe(el); });
+  } else reveals.forEach(function (el) { el.classList.add('in'); });
 })();
