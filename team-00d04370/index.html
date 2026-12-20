@@ -599,7 +599,7 @@
       const chat = d.evidence.length
         ? h('div', { class: 'chat' }, d.evidence.map((m) => h('div', { class: 'bubble ' + (m.from_reported ? 'them' : 'me') },
             h('small', {}, (m.from_reported ? d.reported.first_name + ' (reported)' : d.reporter.first_name + ' (reporter)') + ' · ' + new Date(m.at).toLocaleString()),
-            m.kind === 'image' ? h('em', {}, 'Sent a photo (checked automatically; not shown here)') : (m.body || ''))))
+            m.kind === 'image' ? h('em', {}, 'Sent a photo (checked automatically; not shown here)' + (m.body ? ' with the words: ' + m.body : '')) : (m.body || ''))))
         : null;
 
       const reporterNote = d.reporter.reports_made + ' report' + (d.reporter.reports_made === 1 ? '' : 's') + ' made by ' + d.reporter.first_name +
