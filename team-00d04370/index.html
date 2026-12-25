@@ -108,6 +108,7 @@
     .list .line:last-child { border-bottom: 0; }
     .chat { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-height: 420px; overflow-y: auto; }
     .bubble { max-width: 80%; padding: 8px 12px; border-radius: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .bubble img { display: block; max-width: 240px; width: 100%; border-radius: 10px; margin-top: 4px; }
     .bubble small { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 2px; }
     .bubble.me { align-self: flex-start; background: var(--surface-2); }
     .bubble.them { align-self: flex-end; background: #3a1f5e; }
@@ -367,10 +368,10 @@
     // ---- Dashboard --------------------------------------------------------
     let tab = 'reports';
 
-    async function signedUrls(paths) {
+    async function signedUrls(paths, bucket = 'profile-photos') {
       const clean = paths.filter(Boolean);
       if (!clean.length) return {};
-      const { data } = await sb.storage.from('profile-photos').createSignedUrls(clean, 3600);
+      const { data } = await sb.storage.from(bucket).createSignedUrls(clean, 3600);
       const map = {};
       (data || []).forEach((d) => { if (d.signedUrl) map[d.path] = d.signedUrl; });
       return map;
@@ -533,7 +534,7 @@
         const row = h('div', { class: 'row' },
           avatar(urls[r.reported_photo_path], r.reported_name),
           h('div', { class: 'info' },
-            h('strong', {}, r.reported_name),
+            h('strong', {}, r.reported_name + (r.reported_deleted ? ' (account deleted)' : '')),
             h('span', {}, 'Reported by ' + r.reporter_name + ' · ' + (REASON_LABELS[r.reason] || r.reason)),
             h('br'),
             h('span', {}, new Date(r.created_at).toLocaleString())),
@@ -556,6 +557,14 @@
       return new Map((data || []).map((row) => [row.id, row.text]));
     }
 
+    // A reported photo stays hidden until asked for, so nothing shows by surprise.
+    function chatPhoto(url) {
+      if (!url) return h('em', {}, 'Sent a photo (the file is no longer kept)');
+      const show = h('button', { onclick: () => show.replaceWith(
+        h('a', { href: url, target: '_blank', rel: 'noopener' }, h('img', { src: url, alt: 'Photo sent in the chat' }))) }, 'Show photo');
+      return show;
+    }
+
     function section(title, ...kids) {
       return h('div', { class: 'section' }, h('h2', {}, title), ...kids);
     }
@@ -566,18 +575,21 @@
       const { data: d, error } = await sb.rpc('get_report_detail', { p_report_id: r.report_id });
       if (error || !d) { toast('Could not open that report.'); showDashboard(); return; }
       const urls = await signedUrls(d.reported.photos);
+      const chatUrls = await signedUrls(d.evidence.map((m) => m.image_path), 'chat-images');
       const questions = d.reported.prompts.length ? await promptQuestions() : new Map();
 
       const back = h('button', { class: 'back', onclick: () => showDashboard() }, '← All reports');
       const resolved = d.report.resolved_at;
+      const gone = d.reported.deleted;
 
       const photos = d.reported.photos.length
         ? h('div', { class: 'photos' }, d.reported.photos.map((p) => urls[p]
             ? h('a', { href: urls[p], target: '_blank', rel: 'noopener' }, h('img', { src: urls[p], alt: 'Profile photo of ' + d.reported.first_name }))
             : null))
-        : h('p', { class: 'sub' }, 'No approved photos.');
+        : h('p', { class: 'sub' }, gone ? 'Profile photos were erased with the account.' : 'No approved photos.');
 
-      const facts = [
+      const facts = gone ? 'This account has been deleted.' + (d.report.erase_after
+        ? ' The report is erased on ' + new Date(d.report.erase_after).toLocaleDateString() + '.' : '') : [
         d.reported.age != null ? d.reported.age + ' years old' : null,
         d.reported.gender ? prettyPrompt(d.reported.gender) : null,
         d.reported.city,
@@ -594,12 +606,13 @@
         : h('p', { class: 'sub' }, 'No other reports against this person.');
 
       const chatNote = d.evidence.length
-        ? 'Copied when the report was made (the last ' + d.evidence.length + ' messages). Anything unsent before that is not included.'
+        ? 'Copied when the report was made. Lines marked edited, unsent or removed are from the 30 days before it.'
         : 'No saved messages. They had not matched or never chatted.';
       const chat = d.evidence.length
         ? h('div', { class: 'chat' }, d.evidence.map((m) => h('div', { class: 'bubble ' + (m.from_reported ? 'them' : 'me') },
-            h('small', {}, (m.from_reported ? d.reported.first_name + ' (reported)' : d.reporter.first_name + ' (reporter)') + ' · ' + new Date(m.at).toLocaleString()),
-            m.kind === 'image' ? h('em', {}, 'Sent a photo (checked automatically; not shown here)' + (m.body ? ' with the words: ' + m.body : '')) : (m.body || ''))))
+            h('small', {}, (m.from_reported ? d.reported.first_name + ' (reported)' : d.reporter.first_name + ' (reporter)') + ' · ' + new Date(m.at).toLocaleString() +
+              (m.removed ? ' · ' + { edited: 'earlier words, later edited', unsent: 'unsent', removed: 'removed' }[m.removed] : '')),
+            m.kind === 'image' ? [chatPhoto(chatUrls[m.image_path]), m.body ? h('div', {}, m.body) : null] : (m.body || ''))))
         : null;
 
       const reporterNote = d.reporter.reports_made + ' report' + (d.reporter.reports_made === 1 ? '' : 's') + ' made by ' + d.reporter.first_name +
@@ -614,7 +627,8 @@
               if (!error) showDashboard();
             } }, 'Child safety: make urgent'),
             h('button', { onclick: async () => { const ok = await dismiss(r); if (ok) showDashboard(); } }, 'Dismiss report'),
-            h('button', { class: 'danger', onclick: async () => { const ok = await ban(r); if (ok) showDashboard(); } }, 'Ban ' + d.reported.first_name));
+            !gone ? h('button', { class: 'danger', onclick: async () => { const ok = await ban(r); if (ok) showDashboard(); } }, 'Ban ' + d.reported.first_name)
+              : d.reported.can_block_email ? h('button', { class: 'danger', onclick: async () => { const ok = await blockEmail(r); if (ok) showDashboard(); } }, 'Block their email from signing up') : null);
 
       render(
         back,
@@ -725,6 +739,16 @@
       else if (data && data.emailed === true) said = r.reported_name + ' has been banned and emailed';
       else said = r.reported_name + ' has been banned';
       toast(said + '. ' + reporterNote(await tellReporter(r)));
+      return true;
+    }
+
+    // The account is already deleted: this only stops the same email signing up again.
+    async function blockEmail(r) {
+      const ok = await confirmDialog('Block this email?', 'The account is already deleted. The same email will not be able to sign up again.', 'Block');
+      if (!ok) return false;
+      const { error } = await sb.functions.invoke('ban-reported-user', { body: { reportId: r.report_id } });
+      if (error) { toast('Could not block it. Try again.'); return false; }
+      toast('Email blocked. ' + reporterNote(await tellReporter(r)));
       return true;
     }
 
