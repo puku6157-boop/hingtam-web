@@ -24,7 +24,7 @@
   --lift:0 2px 4px rgba(44,20,102,.08),0 30px 60px -24px rgba(44,20,102,.34);
   --frame:linear-gradient(150deg,#6E62A8 0%,#241C48 26%,#0E0A1F 55%,#2E2458 80%,#8C7FC4 100%);
   /* the app's own surfaces, inside the drawn phones */
-  --ap-page:#FCFBFE; --ap-mark:#2C1466; --ap-violet:#5329C2; --ap-teal:#10ADB4; --ap-ground:#E6ECF9; --ap-box:rgba(255,255,255,.95); --ap-line:rgba(83,41,194,.12); --ap-divider:#EFEBF6;
+  --ap-page:#FCFBFE; --ap-mark:#2C1466; --ap-dot1:#10ADB4; --ap-dot2:#3B5FD0; --ap-dot3:#5329C2; --ap-ground:#E6ECF9; --ap-box:rgba(255,255,255,.95); --ap-line:rgba(83,41,194,.12); --ap-divider:#EFEBF6;
   --ap-eyebrow:#5329C2; --ap-ink:#17122A; --ap-muted:#5B5670; --ap-tagbg:#DFF5F6; --ap-tagink:#08686E;
   --ap-promptbg:#E4F6F7; --ap-promptline:#BFE9EB; --ap-prompteyebrow:#08686E; --ap-sheet:#FFFFFF; --ap-bubble:#F0EDF8; --ap-danger:#C0394F;
   --head:72px;
@@ -36,7 +36,7 @@
   --accent:#6A3AD8; --accent-soft:#2A2058; --link:#D3C2FF; --teal-ink:#7EE6EA; --teal-soft:rgba(35,203,210,.18);
   --good:#6EE0B0; --good-bg:#143528; --bad:#FF8FA0; --bad-bg:#3B1820; --warn:#F1C76A; --warn-bg:#3A2C0D;
   --shadow:0 18px 44px -18px rgba(0,0,0,.7); --lift:0 30px 60px -24px rgba(0,0,0,.8);
-  --ap-page:#0F0C1F; --ap-mark:#fff; --ap-violet:#8E6BF5; --ap-teal:#23CBD2; --ap-ground:#171A42; --ap-box:#262150; --ap-line:rgba(255,255,255,.1); --ap-divider:rgba(255,255,255,.1);
+  --ap-page:#0F0C1F; --ap-mark:#fff; --ap-dot1:#FFFFFF; --ap-dot2:#E2D8FF; --ap-dot3:#B7ECF0; --ap-ground:#171A42; --ap-box:#262150; --ap-line:rgba(255,255,255,.1); --ap-divider:rgba(255,255,255,.1);
   --ap-eyebrow:#5FDDE2; --ap-ink:#F5F4F7; --ap-muted:#A8A0BE; --ap-tagbg:rgba(35,203,210,.18); --ap-tagink:#7EE6EA;
   --ap-promptbg:rgba(35,203,210,.14); --ap-promptline:rgba(35,203,210,.3); --ap-prompteyebrow:#7EE6EA; --ap-sheet:#221B40; --ap-bubble:#2A2350; --ap-danger:#FF8FA0;
   color-scheme:dark}}
@@ -45,7 +45,7 @@
   --accent:#6A3AD8; --accent-soft:#2A2058; --link:#D3C2FF; --teal-ink:#7EE6EA; --teal-soft:rgba(35,203,210,.18);
   --good:#6EE0B0; --good-bg:#143528; --bad:#FF8FA0; --bad-bg:#3B1820; --warn:#F1C76A; --warn-bg:#3A2C0D;
   --shadow:0 18px 44px -18px rgba(0,0,0,.7); --lift:0 30px 60px -24px rgba(0,0,0,.8);
-  --ap-page:#0F0C1F; --ap-mark:#fff; --ap-violet:#8E6BF5; --ap-teal:#23CBD2; --ap-ground:#171A42; --ap-box:#262150; --ap-line:rgba(255,255,255,.1); --ap-divider:rgba(255,255,255,.1);
+  --ap-page:#0F0C1F; --ap-mark:#fff; --ap-dot1:#FFFFFF; --ap-dot2:#E2D8FF; --ap-dot3:#B7ECF0; --ap-ground:#171A42; --ap-box:#262150; --ap-line:rgba(255,255,255,.1); --ap-divider:rgba(255,255,255,.1);
   --ap-eyebrow:#5FDDE2; --ap-ink:#F5F4F7; --ap-muted:#A8A0BE; --ap-tagbg:rgba(35,203,210,.18); --ap-tagink:#7EE6EA;
   --ap-promptbg:rgba(35,203,210,.14); --ap-promptline:rgba(35,203,210,.3); --ap-prompteyebrow:#7EE6EA; --ap-sheet:#221B40; --ap-bubble:#2A2350; --ap-danger:#FF8FA0;
   color-scheme:dark}
@@ -193,20 +193,18 @@ h1.hero-h em{display:block;font-style:normal;font-weight:600;font-size:.64em;lin
 .stamp.super .blossom{width:calc(var(--pt) * 26);height:calc(var(--pt) * 26)}
 
 /* porcelain buttons */
-.actions,.ap-acts{position:absolute;left:0;right:0;bottom:calc(var(--pt) * 14);display:flex;justify-content:center;align-items:center;gap:calc(var(--pt) * 26);z-index:20}
-.act{--rim:#FFD7DF;--glow:rgba(255,80,115,.45);position:relative;flex:none;width:calc(var(--pt) * 72);height:calc(var(--pt) * 72);border-radius:50%;border:max(2px,calc(var(--pt) * 3)) solid transparent;padding:0;display:grid;place-items:center;cursor:pointer;background:radial-gradient(circle at 50% 22%,#fff 0 30%,#F3EEFC 100%) padding-box,linear-gradient(#fff,var(--rim)) border-box;box-shadow:0 calc(var(--pt) * 12) calc(var(--pt) * 22) var(--glow),0 3px 8px rgba(30,10,70,.24);transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
+.actions,.ap-acts{position:absolute;left:0;right:0;bottom:calc(var(--pt) * 14);display:flex;justify-content:center;align-items:center;gap:calc(var(--pt) * 22);z-index:20}
+.act{position:relative;flex:none;width:calc(var(--pt) * 62);height:calc(var(--pt) * 62);border-radius:50%;border:1px solid rgba(83,41,194,.1);padding:0;display:grid;place-items:center;cursor:pointer;background:#fff;box-shadow:0 calc(var(--pt) * 9) calc(var(--pt) * 18) calc(var(--pt) * -6) rgba(20,8,50,.38),0 calc(var(--pt) * 2) calc(var(--pt) * 5) rgba(20,8,50,.16);transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
 span.act{cursor:default}
 button.act:hover{transform:translateY(-2px)}
 button.act:active{transform:scale(.88)}
-.act.like{--rim:#CFF5E8;--glow:rgba(16,190,135,.45)}
-.act.super{--glow:rgba(240,90,140,.34);width:calc(var(--pt) * 84);height:calc(var(--pt) * 84);border-width:max(1.5px,calc(var(--pt) * 2));background:radial-gradient(circle at 50% 22%,#fff 0 30%,#FFEAF0 100%) padding-box,linear-gradient(#FFD9E4,#F2638F) border-box}
-.act .glyph{width:calc(var(--pt) * 38);height:calc(var(--pt) * 38)}
-.act .blossom{width:calc(var(--pt) * 62);height:calc(var(--pt) * 62);display:block;overflow:visible}
-button.act.super::before{content:"";position:absolute;inset:calc(var(--pt) * -22);border-radius:50%;background:radial-gradient(circle,rgba(255,110,160,.55) 45%,rgba(255,110,160,0) 70%);z-index:-1;animation:breathe 2.8s ease-in-out infinite}
-@keyframes breathe{0%,100%{opacity:.45;transform:scale(.94)}50%{opacity:.95;transform:scale(1.04)}}
-.act::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--ring,#FF5C80);opacity:0;pointer-events:none}
-.act.like::after{--ring:#20C896}
-.act.super::after{--ring:#FF78A5}
+.act.super{width:calc(var(--pt) * 72);height:calc(var(--pt) * 72);border:max(1px,calc(var(--pt) * 1.5)) solid #F3C3D4}
+.act .glyph{width:calc(var(--pt) * 31);height:calc(var(--pt) * 31)}
+.act.like .glyph{width:calc(var(--pt) * 36);height:calc(var(--pt) * 36)}
+.act .blossom{width:calc(var(--pt) * 50);height:calc(var(--pt) * 50);display:block;overflow:visible}
+.act::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--ring,#CF4968);opacity:0;pointer-events:none}
+.act.like::after{--ring:#16926B}
+.act.super::after{--ring:#F58FB0}
 .act.go::after{animation:ripple .65s ease-out}
 @keyframes ripple{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.7)}}
 .act.pass.go .glyph{animation:shake .55s ease-in-out}
