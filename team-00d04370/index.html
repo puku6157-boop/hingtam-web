@@ -746,7 +746,7 @@
     async function blockEmail(r) {
       const ok = await confirmDialog('Block this email?', 'The account is already deleted. The same email will not be able to sign up again.', 'Block');
       if (!ok) return false;
-      const { error } = await sb.functions.invoke('ban-reported-user', { body: { reportId: r.report_id } });
+      const { error } = await sb.rpc('admin_block_deleted_email', { p_report_id: r.report_id });
       if (error) { toast('Could not block it. Try again.'); return false; }
       toast('Email blocked. ' + reporterNote(await tellReporter(r)));
       return true;
